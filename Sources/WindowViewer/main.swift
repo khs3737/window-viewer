@@ -11,6 +11,26 @@ final class MirrorContentView: NSView {
     override var acceptsFirstResponder: Bool { false }
 }
 
+final class ScreenCoverPanel: NSPanel {
+    init(screen: NSScreen) {
+        super.init(contentRect: screen.frame,
+                   styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        level = NSWindow.Level(rawValue: 23)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        isOpaque = true
+        backgroundColor = .black
+        hasShadow = false
+        animationBehavior = .none
+        setFrame(screen.frame, display: false)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 final class MirrorPanel: NSPanel {
     var mouseInputHandler: ((NSEvent) -> Void)?
     private(set) var imageSize = CGSize.zero
@@ -106,6 +126,7 @@ final class FrameOutput: NSObject, SCStreamOutput {
 final class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let panel = MirrorPanel()
+    private var screenCovers: [ScreenCoverPanel] = []
     private let mouseForwarder = MouseForwarder()
     private var windows: [SCWindow] = []
     private var selected: SCWindow?
@@ -144,6 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, NSMe
             }
         }
         installHotKey()
+        NotificationCenter.default.addObserver(self, selector: #selector(screenParametersChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         rebuildMenu()
         if CommandLine.arguments.contains("--occlusion-test") {
             Task {
@@ -222,6 +245,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, NSMe
         let mouse = item("마우스 입력을 원본 앱으로 전달", action: #selector(toggleMouseForwarding))
         mouse.state = mouseForwarder.isEnabled ? .on : .off
         menu.addItem(mouse)
+        let cover = item("테스트: 전체 화면 가리기 (레벨 23)", action: #selector(toggleScreenCover))
+        cover.state = screenCovers.isEmpty ? .off : .on
+        menu.addItem(cover)
         let loginStatus = SMAppService.mainApp.status
         let login = item(loginStatus == .requiresApproval ? "로그인 시 실행 (설정에서 허용 필요)" : "로그인 시 실행",
                          action: #selector(toggleLaunchAtLogin))
@@ -726,6 +752,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, NSMe
         }
     }
 
+    @objc private func toggleScreenCover() {
+        if screenCovers.isEmpty {
+            showScreenCovers()
+        } else {
+            hideScreenCovers()
+        }
+        rebuildMenu()
+    }
+
+    private func showScreenCovers() {
+        hideScreenCovers()
+        screenCovers = NSScreen.screens.map { ScreenCoverPanel(screen: $0) }
+        for cover in screenCovers { cover.orderFrontRegardless() }
+    }
+
+    private func hideScreenCovers() {
+        for cover in screenCovers { cover.orderOut(nil) }
+        screenCovers.removeAll()
+    }
+
+    @objc private func screenParametersChanged() {
+        guard !screenCovers.isEmpty else { return }
+        showScreenCovers()
+        rebuildMenu()
+    }
+
     @objc private func toggleLaunchAtLogin() {
         let service = SMAppService.mainApp
         do {
@@ -804,6 +856,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, NSMe
         activeWindowTimer?.invalidate()
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         geometryTimer?.invalidate()
+        hideScreenCovers()
         panel.orderOut(nil)
         capture?.stopCapture(completionHandler: { _ in })
         capture = nil
