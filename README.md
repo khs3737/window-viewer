@@ -1,6 +1,6 @@
 # WindowViewer
 
-선택한 macOS 창을 실시간으로 복제해 표시하는 메뉴바 앱. WindowPin을 fork하지 않고 Swift, AppKit, ScreenCaptureKit으로 작성한 독립 프로젝트다. 외부 라이브러리가 없다.
+선택한 macOS 창을 실시간으로 복제해 표시하는 메뉴바 앱. Swift, AppKit, ScreenCaptureKit으로 작성한 독립 프로젝트다. 외부 라이브러리가 없다.
 
 ## 기능
 
